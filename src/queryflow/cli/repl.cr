@@ -40,6 +40,7 @@ module QueryFlow
         super()
       end
 
+      # Writes the primary `queryflow> ` prompt or the `       -> ` continuation prompt to `io`.
       def prompt(io : IO, line_number : Int32, color : Bool)
         if line_number == @line_number
           io << "queryflow> "
@@ -48,6 +49,7 @@ module QueryFlow
         end
       end
 
+      # Returns `true` when `expression` is an incomplete SQL statement awaiting a terminating `;`.
       def continue?(expression : String) : Bool
         trimmed = expression.strip
         return false if trimmed.empty?
@@ -57,10 +59,12 @@ module QueryFlow
         !SqlLexer.ends_with_statement_semicolon?(trimmed)
       end
 
+      # Returns `true` for non-blank expressions so they are appended to REPL history.
       def save_in_history?(expression : String) : Bool
         !expression.blank?
       end
 
+      # Returns tab-completion candidates matching `current_word` from SQL keywords, meta-commands, tables, and UDFs.
       def auto_complete(current_word : String, expression_before : String)
         return "", [] of String if current_word.empty?
 
@@ -1008,6 +1012,7 @@ module QueryFlow
       # Meta-Command Handlers
       # ------------------------------------------------------------------
 
+      # Dispatches a single `\` REPL meta-command and returns `false` on `\q`, `true` otherwise.
       private def execute_meta_command(cmd : String, io : IO, raise_on_error : Bool) : Bool
         # Special case: `\! <shell cmd>` where `!` may immediately follow `\` without space
         if cmd.starts_with?("\\!")
@@ -1120,6 +1125,7 @@ module QueryFlow
         true
       end
 
+      # Renders all registered tables across every catalog and schema (`\dt`).
       private def list_tables(io : IO) : Nil
         rows = [] of Array(String)
         @session.registered_catalog_names.each do |cat_name|
@@ -1155,6 +1161,7 @@ module QueryFlow
         end
       end
 
+      # Renders column names, types, and nullability for `table_name` (`\d <table>`).
       private def describe_table(table_name : String, io : IO) : Nil
         provider = @session.resolve_table(TableReference.parse(table_name))
         rows = provider.schema.fields.map do |field|
@@ -1175,6 +1182,7 @@ module QueryFlow
         )
       end
 
+      # Renders registered UDFs and built-in SQL functions, optionally filtered by `pattern` (`\df`).
       private def list_functions(pattern : String, io : IO) : Nil
         rows = [] of Array(String)
         seen = Set(String).new
@@ -1202,6 +1210,7 @@ module QueryFlow
         )
       end
 
+      # Renders all registered catalogs, schemas, and their table counts (`\l`).
       private def list_catalogs_and_schemas(io : IO) : Nil
         rows = [] of Array(String)
         @session.registered_catalog_names.each do |cat_name|
@@ -1224,6 +1233,7 @@ module QueryFlow
         )
       end
 
+      # Displays or updates session and CLI configuration settings (`\set`).
       private def handle_set_command(args : String, io : IO, raise_on_error : Bool) : Nil
         cfg = @session.config
         if args.empty?
@@ -1338,6 +1348,7 @@ module QueryFlow
         io << "Set " << key << " = " << val << ".\n" unless @quiet
       end
 
+      # Redirects query output to a file path or resets output back to stdout (`\o`).
       private def handle_output_redirect(args : String, io : IO) : Nil
         if args.empty?
           close_output_file
@@ -1351,6 +1362,7 @@ module QueryFlow
         end
       end
 
+      # Reads and executes a SQL/meta-command script file (`\i`).
       private def handle_include_command(args : String, io : IO, raise_on_error : Bool) : Nil
         if args.empty?
           msg = "Usage: \\i <script_path>"
@@ -1363,6 +1375,7 @@ module QueryFlow
         execute_script(content, io, raise_on_error: raise_on_error)
       end
 
+      # Executes a subshell command and writes its output to the active output destination (`\!`).
       private def handle_shell_command(shell_cmd : String, io : IO, raise_on_error : Bool) : Nil
         if shell_cmd.empty?
           msg = "Usage: \\! <shell command>"
@@ -1382,6 +1395,7 @@ module QueryFlow
         end
       end
 
+      # Prints recorded command history entries, optionally limited to the last `N` commands (`\s`).
       private def handle_history_command(args : String, io : IO) : Nil
         if @history.empty?
           io << "No history entries.\n"
@@ -1394,6 +1408,7 @@ module QueryFlow
         end
       end
 
+      # Loads a file, directory, or glob pattern as a registered SQL table (`\load`).
       private def handle_load_command(args : String, io : IO) : Nil
         if args.empty?
           raise Error.new("Usage: \\load <path> [as <table_name>]")
@@ -1406,6 +1421,7 @@ module QueryFlow
         io << "Loaded " << path << " as table " << tname.inspect << " (" << col_count << " columns).\n" unless @quiet
       end
 
+      # Parses a CLI `--load <[name=]path>` specification and registers the resulting table.
       private def load_cli_spec(spec : String) : Nil
         if eq_idx = spec.index('=')
           tname = spec[0...eq_idx].strip
@@ -1418,6 +1434,7 @@ module QueryFlow
         end
       end
 
+      # Parses `\load <path> [as <table_name>]` arguments into `{path, optional_table_name}`.
       private def parse_load_args(raw : String) : {String, String?}
         str = raw.rstrip(';').strip
         path = ""
@@ -1449,6 +1466,7 @@ module QueryFlow
         {path, table_name}
       end
 
+      # Strips matching single or double quotes surrounding an identifier or path.
       private def unquote_ident(s : String) : String
         if s.size >= 2 && ((s.starts_with?('"') && s.ends_with?('"')) || (s.starts_with?('\'') && s.ends_with?('\'')))
           s[1...-1]
@@ -1457,6 +1475,7 @@ module QueryFlow
         end
       end
 
+      # Resolves a relative local path against `@data_path` when it does not exist in the current directory.
       private def resolve_local_path(path : String) : String
         return path if path.includes?("://")
         return path if Path.new(path).absolute?
@@ -1468,6 +1487,7 @@ module QueryFlow
         path
       end
 
+      # Removes a trailing transparent compression extension (`.gz`, `.zst`, etc.) from `path`.
       private def strip_compression_ext(path : String) : String
         ext = File.extname(path).downcase
         if COMPRESSION_EXTS.includes?(ext)
@@ -1477,6 +1497,7 @@ module QueryFlow
         end
       end
 
+      # Derives a sanitized SQL table name from a file path or URI basename.
       private def derive_table_name(path : String) : String
         clean = if idx = path.index("://")
                   path[(idx + 3)..]
@@ -1491,6 +1512,7 @@ module QueryFlow
         sanitized.empty? ? "table_data" : sanitized
       end
 
+      # Registers a local or remote file, glob, listing directory, or Delta table under `table_name` and returns its column count.
       private def register_file_table(path : String, table_name : String) : Int32
         uncompressed = strip_compression_ext(path)
         ext = File.extname(uncompressed).downcase
@@ -1694,6 +1716,7 @@ module QueryFlow
         {out.to_s, ephemeral}
       end
 
+      # Returns `true` if `path` looks like a URI, existing path, glob pattern, or supported data file extension.
       private def looks_like_file_source?(path : String) : Bool
         return true if path.includes?("://")
         return true if File.exists?(path) || Dir.exists?(path)
@@ -1707,6 +1730,7 @@ module QueryFlow
       # SQL Execution (with streaming --maxrows truncation)
       # ------------------------------------------------------------------
 
+      # Executes a single SQL statement, streaming batches up to `@max_rows`, formatting output, and cleaning up ephemeral tables.
       private def execute_sql(sql : String, io : IO) : Nil
         t0 = Time.instant
         rewritten_sql, ephemeral_tables = rewrite_direct_file_queries(sql)
@@ -1787,11 +1811,13 @@ module QueryFlow
       # Internal Helpers
       # ------------------------------------------------------------------
 
+      # Registers built-in SQL functions and default cloud/HTTP object stores on `@session`.
       private def setup_session_defaults : Nil
         @session.register_builtin_functions
         register_default_object_stores
       end
 
+      # Registers default `http://`, `https://`, `s3://`, `gs://`, `az://`, `abfs://`, and `abfss://` object stores.
       private def register_default_object_stores : Nil
         # Register http://, https://, and s3:// object stores if not already configured
         {"http", "https"}.each do |scheme|
@@ -1813,10 +1839,12 @@ module QueryFlow
         end
       end
 
+      # Returns the active `\o` redirected output file if open, otherwise `fallback`.
       private def effective_output_io(fallback : IO) : IO
         @output_file || fallback
       end
 
+      # Closes and clears any open `\o` redirected output file handle.
       private def close_output_file : Nil
         if f = @output_file
           @output_file = nil
@@ -1825,6 +1853,7 @@ module QueryFlow
         end
       end
 
+      # Validates and applies the CLI `--memory-limit` argument, returning `false` on error.
       private def apply_memory_limit_arg(raw : String, io : IO) : Bool
         bytes = App.parse_memory_limit(raw)
         update_session_config(memory_limit_bytes: bytes, set_memory_limit: true)
@@ -1834,6 +1863,7 @@ module QueryFlow
         false
       end
 
+      # Validates and applies the CLI `--batch-size` argument, returning `false` on error.
       private def apply_batch_size_arg(raw : String, io : IO) : Bool
         n = raw.to_i32?
         if n.nil? || n < 1
@@ -1844,6 +1874,7 @@ module QueryFlow
         true
       end
 
+      # Validates and applies the CLI `--maxrows` argument, returning `false` on error.
       private def apply_maxrows_arg(raw : String, io : IO) : Bool
         n = raw.to_i64?
         if n.nil? || n < 0
@@ -1854,6 +1885,7 @@ module QueryFlow
         true
       end
 
+      # Validates and applies the CLI `--threads` argument, returning `false` on error.
       private def apply_threads_arg(raw : String, io : IO) : Bool
         n = raw.to_i32?
         if n.nil? || n < 1
@@ -1864,6 +1896,7 @@ module QueryFlow
         true
       end
 
+      # Rebuilds `@session.config` with the specified overridden configuration fields.
       private def update_session_config(
         batch_size : Int32? = nil,
         target_partitions : Int32? = nil,
@@ -1886,6 +1919,7 @@ module QueryFlow
         )
       end
 
+      # Parses a boolean setting string (`on`/`off`, `true`/`false`, `1`/`0`, `yes`/`no`).
       private def parse_bool_setting(val : String) : Bool
         case val.strip.downcase
         when "on", "true", "1", "yes"  then true
@@ -1894,6 +1928,7 @@ module QueryFlow
         end
       end
 
+      # Parses and applies a CLI `--format` string, returning `false` if unrecognized.
       private def set_format_from_string(raw : String, io : IO) : Bool
         if fmt = OutputFormat.parse?(raw)
           @previous_format = fmt unless fmt.expanded?
@@ -1905,20 +1940,24 @@ module QueryFlow
         end
       end
 
+      # Returns the default history file path from `QUERYFLOW_HISTORY_FILE` or `~/.queryflow_history`.
       private def default_history_path : String
         ENV["QUERYFLOW_HISTORY_FILE"]? || File.join(Path.home.to_s, ".queryflow_history")
       end
 
+      # Truncates `@history` in place to keep at most `MAX_HISTORY_LINES` most recent entries.
       private def trim_history! : Nil
         if @history.size > MAX_HISTORY_LINES
           @history = @history[(@history.size - MAX_HISTORY_LINES)..]
         end
       end
 
+      # Escapes backslashes and newlines so a multiline history entry fits on a single file line.
       private def encode_history_line(entry : String) : String
         entry.gsub('\\', "\\\\").gsub('\n', "\\n")
       end
 
+      # Unescapes a single history file line back into its original multiline command string.
       private def decode_history_line(line : String) : String
         out = String::Builder.new
         i = 0
@@ -1942,6 +1981,7 @@ module QueryFlow
         out.to_s
       end
 
+      # Writes the interactive REPL `\help` command reference to `io`.
       private def write_repl_help(io : IO) : Nil
         io << <<-HELP
         QueryFlow REPL Commands:
@@ -1965,6 +2005,7 @@ module QueryFlow
         io << '\n'
       end
 
+      # Writes the CLI `--help` usage and option reference to `io`.
       private def write_cli_help(io : IO) : Nil
         io << <<-HELP
         Usage: queryflow [options] [script.sql ...]

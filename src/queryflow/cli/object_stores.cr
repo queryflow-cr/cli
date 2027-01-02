@@ -34,14 +34,17 @@ module QueryFlow
       def initialize(@scheme : String, @inner : IOStore::HttpObjectStore = IOStore::HttpObjectStore.new(""))
       end
 
+      # Reads the full byte payload at `path` over HTTP/HTTPS.
       def get(path : String) : Bytes
         @inner.get(full_url(path))
       end
 
+      # Reads `length` bytes starting at `offset` from the HTTP/HTTPS resource at `path`.
       def get_range(path : String, offset : Int64, length : Int64) : Bytes
         @inner.get_range(full_url(path), offset, length)
       end
 
+      # Returns the byte length of the HTTP/HTTPS resource at `path` via `HEAD`.
       def head_size(path : String) : Int64
         @inner.head_size(full_url(path))
       end
@@ -51,26 +54,32 @@ module QueryFlow
         @inner.head_meta(full_url(path))
       end
 
+      # Uploads `data` to the HTTP/HTTPS resource at `path`.
       def put(path : String, data : Bytes) : Nil
         @inner.put(full_url(path), data)
       end
 
+      # Lists objects under the HTTP/HTTPS `prefix`.
       def list(prefix : String = "") : Array(String)
         @inner.list(full_url(prefix))
       end
 
+      # Returns `true` if the HTTP/HTTPS resource at `path` exists.
       def exists?(path : String) : Bool
         @inner.exists?(full_url(path))
       end
 
+      # Deletes the HTTP/HTTPS resource at `path`.
       def delete(path : String) : Nil
         @inner.delete(full_url(path))
       end
 
+      # Opens a streaming readable `IO` for the HTTP/HTTPS resource at `path`.
       def open_read_io(path : String) : IO
         @inner.open_read_io(full_url(path))
       end
 
+      # Prepends `@scheme://` to `path` unless it already carries an HTTP(S) scheme.
       private def full_url(path : String) : String
         return path if path.starts_with?("http://") || path.starts_with?("https://")
         "#{@scheme}://#{path}"
@@ -88,16 +97,19 @@ module QueryFlow
       @mutex = Sync::RWLock.new
       @stores = {} of String => ::ObjectStore::S3ObjectStore
 
+      # Reads the full byte payload for the S3 object at `bucket/key`.
       def get(path : String) : Bytes
         store, key = resolve_bucket(path)
         store.get(key)
       end
 
+      # Reads `length` bytes starting at `offset` from the S3 object at `bucket/key`.
       def get_range(path : String, offset : Int64, length : Int64) : Bytes
         store, key = resolve_bucket(path)
         store.get_range(key, offset, length)
       end
 
+      # Returns the byte length of the S3 object at `bucket/key`.
       def head_size(path : String) : Int64
         store, key = resolve_bucket(path)
         store.head_size(key)
@@ -109,32 +121,38 @@ module QueryFlow
         store.head_meta(key)
       end
 
+      # Uploads `data` to the S3 object at `bucket/key`.
       def put(path : String, data : Bytes) : Nil
         store, key = resolve_bucket(path)
         store.put(key, data)
       end
 
+      # Lists S3 objects matching `bucket/prefix`, returning `bucket/key` paths.
       def list(prefix : String = "") : Array(String)
         store, key = resolve_bucket(prefix)
         bucket = prefix.split('/', 2)[0]
         store.list(key).map { |k| "#{bucket}/#{k}" }
       end
 
+      # Returns `true` if the S3 object at `bucket/key` exists.
       def exists?(path : String) : Bool
         store, key = resolve_bucket(path)
         store.exists?(key)
       end
 
+      # Deletes the S3 object at `bucket/key`.
       def delete(path : String) : Nil
         store, key = resolve_bucket(path)
         store.delete(key)
       end
 
+      # Opens a streaming readable `IO` for the S3 object at `bucket/key`.
       def open_read_io(path : String) : IO
         store, key = resolve_bucket(path)
         store.open_read_io(key)
       end
 
+      # Splits `path` into `{bucket_store, key}`, lazily caching per-bucket S3 clients.
       private def resolve_bucket(path : String) : {::ObjectStore::S3ObjectStore, String}
         clean = path.lstrip('/')
         parts = clean.split('/', 2)
@@ -175,53 +193,62 @@ module QueryFlow
       @mutex = Sync::RWLock.new
       @stores = {} of String => ::ObjectStore::GCSObjectStore
 
+      # Reads the full byte payload for the GCS object at `bucket/key`.
       def get(path : String) : Bytes
         store, key = resolve_bucket(path)
         store.get(key)
       end
 
+      # Reads `length` bytes starting at `offset` from the GCS object at `bucket/key`.
       def get_range(path : String, offset : Int64, length : Int64) : Bytes
         store, key = resolve_bucket(path)
         store.get_range(key, offset, length)
       end
 
+      # Returns the byte length of the GCS object at `bucket/key`.
       def head_size(path : String) : Int64
         store, key = resolve_bucket(path)
         store.head_size(key)
       end
 
-      # Returns object metadata for the S3 object identified by `bucket/key`.
+      # Returns object metadata for the GCS object identified by `bucket/key`.
       def head_meta(path : String) : IOStore::ObjectMeta
         store, key = resolve_bucket(path)
         store.head_meta(key)
       end
 
+      # Uploads `data` to the GCS object at `bucket/key`.
       def put(path : String, data : Bytes) : Nil
         store, key = resolve_bucket(path)
         store.put(key, data)
       end
 
+      # Lists GCS objects matching `bucket/prefix`, returning `bucket/key` paths.
       def list(prefix : String = "") : Array(String)
         store, key = resolve_bucket(prefix)
         bucket = prefix.lstrip('/').split('/', 2)[0]
         store.list(key).map { |k| "#{bucket}/#{k}" }
       end
 
+      # Returns `true` if the GCS object at `bucket/key` exists.
       def exists?(path : String) : Bool
         store, key = resolve_bucket(path)
         store.exists?(key)
       end
 
+      # Deletes the GCS object at `bucket/key`.
       def delete(path : String) : Nil
         store, key = resolve_bucket(path)
         store.delete(key)
       end
 
+      # Opens a streaming readable `IO` for the GCS object at `bucket/key`.
       def open_read_io(path : String) : IO
         store, key = resolve_bucket(path)
         store.open_read_io(key)
       end
 
+      # Splits `path` into `{bucket_store, key}`, lazily caching per-bucket GCS clients.
       private def resolve_bucket(path : String) : {::ObjectStore::GCSObjectStore, String}
         clean = path.lstrip('/')
         parts = clean.split('/', 2)
@@ -245,16 +272,19 @@ module QueryFlow
       @mutex = Sync::RWLock.new
       @stores = {} of String => ::ObjectStore::AzureObjectStore
 
+      # Reads the full byte payload for the Azure Blob object at `container/key`.
       def get(path : String) : Bytes
         store, key = resolve_container(path)
         store.get(key)
       end
 
+      # Reads `length` bytes starting at `offset` from the Azure Blob object at `container/key`.
       def get_range(path : String, offset : Int64, length : Int64) : Bytes
         store, key = resolve_container(path)
         store.get_range(key, offset, length)
       end
 
+      # Returns the byte length of the Azure Blob object at `container/key`.
       def head_size(path : String) : Int64
         store, key = resolve_container(path)
         store.head_size(key)
@@ -266,32 +296,38 @@ module QueryFlow
         store.head_meta(key)
       end
 
+      # Uploads `data` to the Azure Blob object at `container/key`.
       def put(path : String, data : Bytes) : Nil
         store, key = resolve_container(path)
         store.put(key, data)
       end
 
+      # Lists Azure Blob objects matching `container/prefix`, returning `container/key` paths.
       def list(prefix : String = "") : Array(String)
         store, key = resolve_container(prefix)
         head = prefix.lstrip('/').split('/', 2)[0]
         store.list(key).map { |k| "#{head}/#{k}" }
       end
 
+      # Returns `true` if the Azure Blob object at `container/key` exists.
       def exists?(path : String) : Bool
         store, key = resolve_container(path)
         store.exists?(key)
       end
 
+      # Deletes the Azure Blob object at `container/key`.
       def delete(path : String) : Nil
         store, key = resolve_container(path)
         store.delete(key)
       end
 
+      # Opens a streaming readable `IO` for the Azure Blob object at `container/key`.
       def open_read_io(path : String) : IO
         store, key = resolve_container(path)
         store.open_read_io(key)
       end
 
+      # Splits `path` into `{container_store, key}`, lazily caching per-container Azure clients.
       private def resolve_container(path : String) : {::ObjectStore::AzureObjectStore, String}
         clean = path.lstrip('/')
         parts = clean.split('/', 2)
