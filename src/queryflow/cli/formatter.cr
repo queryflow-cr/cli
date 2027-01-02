@@ -18,13 +18,21 @@ module QueryFlow
   module CLI
     # Supported tabular rendering formats for CLI and REPL output.
     enum OutputFormat
+      # Unicode box-drawing table (`┌─┬─┐`).
       Table
+      # GitHub-flavored Markdown pipe table.
       Markdown
+      # RFC 4180 comma-separated values.
       Csv
+      # Tab-separated values with escaped control characters.
       Tsv
+      # Newline-delimited JSON objects (NDJSON / JSONL).
       Json
+      # Compact single-line JSON array of row objects.
       JsonArray
+      # Indented multi-line JSON array of row objects.
       JsonPretty
+      # Vertical record-per-block display (`\x` style).
       Expanded
 
       # Parses a CLI format name or alias (e.g. `"table"`, `"md"`, `"ndjson"`,
@@ -49,6 +57,7 @@ module QueryFlow
         end
       end
 
+      # Writes the canonical CLI name for this output format to `io`.
       def to_s(io : IO) : Nil
         case self
         when Table      then io << "table"
@@ -285,6 +294,7 @@ module QueryFlow
       # Box-Drawing Table Rendering
       # ------------------------------------------------------------------
 
+      # Renders `headers` and `rows` as a Unicode box-drawing table to `io`.
       private def write_box_table(
         headers : Array(String),
         rows : Array(Array(String)),
@@ -350,6 +360,7 @@ module QueryFlow
         io << ")\n"
       end
 
+      # Writes a single box-drawing border character, optionally dimmed with ANSI styling.
       private def write_border_char(io : IO, ch : Char, color : Bool) : Nil
         if color
           io << ANSI_DIM << ch << ANSI_RESET
@@ -358,6 +369,7 @@ module QueryFlow
         end
       end
 
+      # Writes a horizontal box-drawing divider line spanning all column `widths`.
       private def write_horizontal_rule(
         io : IO,
         widths : Array(Int32),
@@ -377,6 +389,7 @@ module QueryFlow
         io << '\n'
       end
 
+      # Writes `text` padded with spaces to `width`, either left- or right-aligned.
       private def write_padded(io : IO, text : String, width : Int32, right_align : Bool) : Nil
         pad = width - text.size
         if pad <= 0
@@ -394,6 +407,7 @@ module QueryFlow
       # Expanded (\x) Vertical Record Rendering
       # ------------------------------------------------------------------
 
+      # Renders rows vertically as `─[ RECORD N ]─` key/value blocks (`\x` mode).
       private def write_expanded_records(
         headers : Array(String),
         rows : Array(Array(String)),
@@ -446,6 +460,7 @@ module QueryFlow
       # Markdown Pipe Table Rendering
       # ------------------------------------------------------------------
 
+      # Renders `headers` and `rows` as a GitHub-flavored Markdown pipe table.
       private def write_markdown_table(
         headers : Array(String),
         rows : Array(Array(String)),
@@ -495,6 +510,7 @@ module QueryFlow
         end
       end
 
+      # Escapes pipe characters and collapses newlines for Markdown table cells.
       private def escape_markdown(text : String) : String
         text.gsub('|', "\\|").gsub('\n', ' ').gsub('\r', "")
       end
@@ -503,6 +519,7 @@ module QueryFlow
       # RFC 4180 CSV & TSV Rendering
       # ------------------------------------------------------------------
 
+      # Streams `batches` directly to `io` in RFC 4180 CSV format and returns the row count written.
       private def write_csv_batches(
         schema : Arrow::Schema,
         batches : Array(Arrow::RecordBatch),
@@ -525,6 +542,7 @@ module QueryFlow
         count
       end
 
+      # Streams `batches` directly to `io` in TSV format and returns the row count written.
       private def write_tsv_batches(
         schema : Arrow::Schema,
         batches : Array(Arrow::RecordBatch),
@@ -547,6 +565,7 @@ module QueryFlow
         count
       end
 
+      # Writes a single RFC 4180 CSV row to `io`, quoting cells containing delimiters or quotes.
       private def write_csv_row(cells : Array(String), io : IO) : Nil
         cells.each_with_index do |cell, idx|
           io << ',' if idx > 0
@@ -567,6 +586,7 @@ module QueryFlow
         io << '\n'
       end
 
+      # Writes a single TSV row to `io`, escaping embedded tabs and newlines.
       private def write_tsv_row(cells : Array(String), io : IO) : Nil
         cells.each_with_index do |cell, idx|
           io << '\t' if idx > 0
@@ -582,6 +602,7 @@ module QueryFlow
         io << '\n'
       end
 
+      # Returns `true` if `value` contains characters requiring RFC 4180 CSV double-quoting.
       private def needs_csv_quoting?(value : String) : Bool
         value.each_char do |ch|
           return true if ch == ',' || ch == '"' || ch == '\n' || ch == '\r'
@@ -593,6 +614,7 @@ module QueryFlow
       # NDJSON, JSON Array, & Pretty JSON Rendering
       # ------------------------------------------------------------------
 
+      # Streams `batches` to `io` as newline-delimited JSON (NDJSON) objects and returns the row count written.
       private def write_json_batches(
         schema : Arrow::Schema,
         batches : Array(Arrow::RecordBatch),
@@ -615,6 +637,7 @@ module QueryFlow
         count
       end
 
+      # Streams `batches` to `io` as a compact or indented JSON array and returns the row count written.
       private def write_json_array_batches(
         schema : Arrow::Schema,
         batches : Array(Arrow::RecordBatch),
@@ -641,6 +664,7 @@ module QueryFlow
         count
       end
 
+      # Emits a named JSON object field for the value at row `r` in column `col`.
       private def write_json_cell(
         json : JSON::Builder,
         name : String,
@@ -653,6 +677,7 @@ module QueryFlow
         end
       end
 
+      # Encodes the Arrow cell at row `r` in `col` into `json` according to `data_type`.
       private def write_json_value(
         json : JSON::Builder,
         col : Arrow::ColumnArray,
@@ -744,6 +769,7 @@ module QueryFlow
         end
       end
 
+      # Encodes a `ScalarValue::RawValue` field into `json` using `data_type` for temporal and decimal formatting.
       private def write_json_scalar(
         json : JSON::Builder,
         name : String,
@@ -794,6 +820,7 @@ module QueryFlow
       # Cell Extraction & Formatting Helpers
       # ------------------------------------------------------------------
 
+      # Materializes formatted display strings from `batches` up to `max_rows`, returning `{rows, truncated}`.
       private def extract_display_rows(
         schema : Arrow::Schema,
         batches : Array(Arrow::RecordBatch),
@@ -815,6 +842,7 @@ module QueryFlow
         {rows, truncated}
       end
 
+      # Yields each active `{batch, physical_row_index}` across `batches`, respecting selection vectors.
       private def each_batch_row(batches : Array(Arrow::RecordBatch), &) : Nil
         batches.each do |batch|
           next if batch.empty?
@@ -831,6 +859,7 @@ module QueryFlow
         end
       end
 
+      # Computes the maximum display width for each column across `headers` and `rows`.
       private def compute_widths(headers : Array(String), rows : Array(Array(String))) : Array(Int32)
         widths = headers.map(&.size)
         rows.each do |row|
@@ -843,6 +872,7 @@ module QueryFlow
         widths
       end
 
+      # Formats a single cell at row `r` in `col` into a human-readable string.
       private def format_cell(
         col : Arrow::ColumnArray,
         r : Int32,
@@ -929,6 +959,7 @@ module QueryFlow
         end
       end
 
+      # Formats an Arrow interval cell at row `r` according to its interval unit.
       private def format_interval(col : Arrow::IntervalArray, r : Int32) : String
         case col.unit
         when .year_month?
@@ -942,6 +973,7 @@ module QueryFlow
         end
       end
 
+      # Formats a `ScalarValue::RawValue` into a display string using `data_type` metadata.
       private def format_scalar_value(val : ScalarValue::RawValue, data_type : Arrow::DataType) : String
         case val
         when Nil   then NULL_DISPLAY
@@ -966,12 +998,14 @@ module QueryFlow
         end
       end
 
+      # Formats an Arrow `Date32` day offset from the Unix epoch as `YYYY-MM-DD`.
       private def format_date32(days : Int32) : String
         Time.unix(days.to_i64 * 86_400_i64).to_utc.to_s("%Y-%m-%d")
       rescue
         days.to_s
       end
 
+      # Formats an Arrow timestamp integer with `unit` as an RFC 3339 UTC string.
       private def format_timestamp(value : Int64, unit : Arrow::TimeUnit?) : String
         u = unit || Arrow::TimeUnit::Nanosecond
         t = case u
@@ -985,6 +1019,7 @@ module QueryFlow
         value.to_s
       end
 
+      # Formats an Arrow duration integer with its unit suffix (`s`, `ms`, `us`, or `ns`).
       private def format_duration(value : Int64, unit : Arrow::TimeUnit?) : String
         u = unit || Arrow::TimeUnit::Nanosecond
         suffix = case u
